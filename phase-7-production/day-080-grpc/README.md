@@ -102,10 +102,10 @@ Most companies with more than a handful of services talk gRPC (or something very
 4. Write `BookSeat`. Check the inputs, then under the lock: `NotFound`, `InvalidArgument` for a seat outside `1..seats`, `AlreadyExists` for a taken one. Record the booking, count it for the `B1`, `B2` ID, and send a `SeatUpdate` to each watcher of that trip without blocking.
 5. Write `WatchSeats`. Under the lock, look up the trip (`NotFound`), work out seats free, and register a buffered channel in `s.watchers[tripID]`. Unlock. `defer` removing the channel. Send the first update with seat 0, then loop: `select` on `stream.Context().Done()` (return nil) and the channel (`stream.Send`).
 6. Write `translate`, then `SeatsFree` and `Book` on `Client`: a `context.WithTimeout` for each call, the generated client, and `translate` on errors.
-7. Run the tests from the repo root:
+7. Run the tests from the repo root. `-skip TestDesk` leaves out the tests for the exercise further down:
 
 ```bash
-go test -race ./phase-7-production/day-080-grpc/starter
+go test -race -skip TestDesk ./phase-7-production/day-080-grpc/starter
 ```
 
 8. Run the real server and call it. Install [grpcurl](https://github.com/fullstorydev/grpcurl), then:
@@ -127,6 +127,63 @@ protoc -I phase-7-production/day-080-grpc/seatpb \
 ```
 
 The committed files were made with protoc 33.1 and those two plugin versions.
+
+## The exercise: one desk, both ways
+
+Build the same small booking feature twice, first with the seats in the same program and then with the seats in a separate service, and compare. A `Desk` sells a seat and keeps a receipt. It asks a `SeatKeeper` for the seat, and two types fit that interface ([Day 16](../../phase-2-modelling/day-016-payment-methods/)):
+
+```
+one program        Desk ──function call──▶ LocalSeats ──function call──▶ Server
+separate service   Desk ──function call──▶ Client ─────── gRPC ───────▶ Server
+```
+
+You've already written `Client` and `Server`, so finish the steps above first.
+
+1. Open `starter/booking.go`. The interface, the types, `NewLocalSeats`, `NewDesk` and `Receipts` are given.
+2. Write `SeatsFree` and `Book` on `LocalSeats`. Call `l.srv.GetTrip` and `l.srv.BookSeat` directly: they're ordinary methods. Pass errors through `translate`, as `Client` does. (A program that was never split wouldn't need the protobuf types. We reuse them so that both ways share the same seat rules.)
+3. Write `Sell`. Book the seat, and save a receipt only if that worked. When `status.Code(err)` is `codes.Unavailable` or `codes.DeadlineExceeded`, return an error that wraps `ErrNoAnswer`. Return any other error as it is.
+4. Run all of today's tests:
+
+```bash
+go test -race ./phase-7-production/day-080-grpc/starter
+```
+
+`TestDeskBothWays` runs the same checks against both. `TestDeskSeatServiceDown` switches the seat service off: the desk can't sell, but it says so and can still show old receipts. In `TestDeskAnswerTooLate` the service books the seat but answers after the deadline. The desk has no receipt, the seat is gone, and when the passenger tries again they hear that someone has their seat. gRPC's own docs warn about this: `DeadlineExceeded` can come back even when the work was done.
+
+5. Time the same question asked both ways:
+
+```bash
+go test -run '^$' -bench SeatsFree ./phase-7-production/day-080-grpc/starter
+```
+
+On one busy laptop the function call took about 1 microsecond and the gRPC call about 290, and that was with both ends in the same process and no real network. Your numbers will differ. The gap is the point. One such call per booking is nothing; a page that makes fifty of them, one after another, over a real network is slow.
+
+6. Compare. Answer these for each way before you open the answers: Which errors can `Sell` return? What can still work when the seats part breaks? Could the seat and the receipt be saved together or not at all? How many programs do you deploy to change a seat rule?
+
+<details>
+<summary>Answers</summary>
+
+| | One program | Separate service |
+|---|---|---|
+| Errors from `Sell` | taken, no such trip, bad seat | the same, plus "no answer", which leaves you not knowing |
+| When the seats part breaks | a crash takes the whole desk down | the desk still shows receipts, but can't sell |
+| Seat and receipt saved together | yes, in one database transaction | no: it needs an outbox, or a way to ask "did my booking go through?" |
+| To change a seat rule | deploy one program | deploy the seat service, and the desk too if the contract changes |
+
+The split bought one thing, receipts that survive a broken seat service, and charged for it in every other row. That's a good deal only if you needed that one thing.
+
+</details>
+
+**If you want more.** Fix the late answer. Add a `request_id` field to `BookSeatRequest` with a new number, have the desk send the same ID when it retries, and have the server return the first booking again when it sees an ID it knows. It's Day 79's deduplication by key, across a network.
+
+**If a test fails:**
+
+- **`Sell(seat 2) = {...}, <nil>` with an empty receipt**: `Sell` still has the starter body, or it returns `Receipt{}` on success.
+- **`Sell(taken seat) = rpc error: code = AlreadyExists`, want `ErrSeatTaken`**: `LocalSeats` returned the server's error as it was. Pass it through `translate`.
+- **`Sell with the service down = rpc error: code = Unavailable`, want `ErrNoAnswer`**: wrap it, for example `fmt.Errorf("%w: %w", ErrNoAnswer, err)`.
+- **Stuck?** Read `solution/booking.go` once, close it, then write your own version.
+
+**Read more.** Martin Fowler: [Monolith First](https://martinfowler.com/bliki/MonolithFirst.html), [Microservice Premium](https://martinfowler.com/bliki/MicroservicePremium.html) and [Microservice Trade-Offs](https://martinfowler.com/articles/microservice-trade-offs.html). Chris Richardson: [Monolithic Architecture](https://microservices.io/patterns/monolithic.html) and [Database per Service](https://microservices.io/patterns/data/database-per-service.html). gRPC docs: [Deadlines](https://grpc.io/docs/guides/deadlines/) and [Status Codes](https://grpc.io/docs/guides/status-codes/).
 
 ## The kata: Top Routes
 
