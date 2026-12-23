@@ -2,7 +2,7 @@
 
 ## The brief
 
-Twende has split in two. The booking API that phones talk to stays JSON over HTTP, but the seat inventory is now its own service, and the booking API, the conductor's tablet app and the operations screen all call it. Between services, the team wants a strict contract that both sides compile against, fast binary messages, and a way to push seat changes to the operations screen as they happen. That's gRPC.
+Twende has split in two. The booking API that phones talk to stays JSON over HTTP, but the seat inventory is now its own service, and the booking API, the conductor's tablet app and the operations screen all call it. Between services, the team wants a strict contract that both sides compile against, fast binary messages, and a way to push seat changes to the operations screen as they happen. That's gRPC. (Whether Twende *should* have split is a fair question. You answer it in "One program or several?" below.)
 
 ```
 GetTrip   {trip_id: "46K-0730"}                           →  {id: "46K-0730", route: "46K Kencom to Kawangware", seats: 14, taken: [1, 3]}
@@ -57,6 +57,38 @@ Two rules keep old clients working when the contract grows: never reuse or chang
 **bufconn.** `google.golang.org/grpc/test/bufconn` is a listener that lives in memory. The tests run a real gRPC server and client over it, with no ports and no network.
 
 **The package name.** The folder is `day-080-grpc`, so the package is `grpc`, and it imports `google.golang.org/grpc`, whose name is also `grpc`. That's allowed: inside the files, `grpc.` means the import. The runnable server in `cmd/seats` imports it as `seats` to keep things readable.
+
+## One program or several?
+
+A **monolith** is one program that does everything: trips, seats, bookings and receipts are packages in the same codebase, and they talk by calling functions. It's built, started and stopped as one thing. **Microservices** are several small programs, each doing one job and looking after its own data, that talk over a network.
+
+"Monolith" isn't an insult. It says how many programs there are, not how messy they are. A monolith with tidy packages is easier to work on than ten tangled services.
+
+**What the split costs.** Once seats live in another program:
+
+- **Calls can fail in new ways.** A function call always comes back, unless your whole program stops. A network call can be refused, be slow, or do the work and lose the answer on the way home. Then the booking API doesn't know if the seat was booked.
+- **One transaction no longer covers everything.** One program with one database can save the seat, the booking and the payment together or not at all ([Day 56](../../phase-5-backend/day-056-migrations/)). Two services with a database each can't. You need something like the outbox pattern and workers that are safe to repeat ([Day 79](../day-079-background-jobs/)), and for a moment the two sides can disagree.
+- **There's more to run.** Two programs to deploy, watch and wake up for. Following one slow booking through both takes tracing ([Day 81](../day-081-observability/)).
+- **There's more to secure.** The call from the booking API to the seat service is a new way in, and [Day 82](../day-082-threat-modelling/) finds that anything inside the network can use it to book seats.
+
+**When to use which.**
+
+| Stay with one program when | Split a part off when |
+|---|---|
+| the team is small | several teams keep blocking each other's releases |
+| you're just starting, or still finding out what the app should do | one part needs far more computers than the rest |
+| some data, money above all, must be saved together or not at all | one part must keep working when another breaks |
+
+A rule of thumb: **start with one tidy program, and split off a part only when you can name the problem the split solves.** "It's more modern" isn't a problem. "The seat team waits a week for the payments team before every release" is.
+
+**Four decisions from Twende:**
+
+- **Taking a booking and marking it paid: one program. Splitting here would be a mistake.** The seat, the booking and the payment record belong in one transaction. Put payments in their own service and you can have a passenger who has paid and has no seat, and code whose only job is finding and refunding them. M-Pesa is already somebody else's system, so you have one gap like that to manage. Don't add a second.
+- **Sending SMSes: a good first part to split off.** The gateway is slow and sometimes down, and bookings must go on without it. With the jobs in an outbox table, the worker can be its own program, and if it stops, the SMSes wait.
+- **The trip list at 7 am: not a reason to split.** It's a lot of reading, so cache it ([Day 78](../day-078-caching/)) and run more copies of the same program ([Day 77](../day-077-system-design-basics/)). Split it off only if you measure that it needs far more computers than everything else.
+- **The seat service: not justified by what we know.** Three apps need the seats, but three apps can call one program, and one Go program can serve JSON to phones and gRPC to the tablet. The brief names no problem that the split solves. It would be a fair choice if, say, conductors had to keep selling seats at the stage while the booking API was down, or a separate team owned the seats. We split it here because you need two programs to learn gRPC, and that's a reason for a lesson, not for a business. [Day 84](../day-084-hardened-service/)'s booking API keeps trips and seats in one program.
+
+This isn't settled science. Martin Fowler, who argues for starting with one program, calls advice on it tentative, and he reports the other side too: starting with services gets a team used to working that way early.
 
 ## Why it matters at work
 
