@@ -45,6 +45,8 @@ go test ./phase-1-terminal/day-001-mpesa-sms/starter
 
 Keep [How we write code in this course](../../reference/coding-rules.md) open as you go. It's one page of habits you'll use every day, starting today with "change only what the task needs" and "run the tests before you call it done".
 
+If you use an AI tool, write today's function yourself first. [Working with AI while you learn](../../reference/working-with-ai.md) shows how to ask it for a hint instead of the answer.
+
 ## The kata: Till Total
 
 Every day ends with a short puzzle in the format HackerRank uses: your program reads its input from the keyboard (standard input) and prints its answer. Instructions are in `kata/README.md`. Write it in `kata/main.go` and judge it with:
