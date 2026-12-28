@@ -1,0 +1,59 @@
+This is a made-up example for Day 97, with its mistakes put in on purpose. It isn't a real
+answer that an AI tool gave to issue #42. It looks fine and isn't: your job is to review it.
+Git skips this text when it applies the patch.
+
+Commit message: Fixed decimal parsing bug and added a helper
+
+Description: One digit after the point is now read as a fraction of a shilling, so
+"Ksh 1,200.5" gives Ksh 1,200.50 as the issue asks. I added a test for it, and a MustParse
+helper to make Parse easier to use. All tests pass. Fixes #42
+
+diff --git a/phase-8-portfolio/day-097-fix-an-open-source-issue/starter/one_decimal_test.go b/phase-8-portfolio/day-097-fix-an-open-source-issue/starter/one_decimal_test.go
+new file mode 100644
+--- /dev/null
++++ b/phase-8-portfolio/day-097-fix-an-open-source-issue/starter/one_decimal_test.go
+@@ -0,0 +1,11 @@
++package pesa
++
++import "testing"
++
++func TestParseOneDecimal(t *testing.T) {
++	for _, in := range []string{"Ksh 1,200.5", "0.5", "99.9"} {
++		if _, err := Parse(in); err != nil {
++			t.Errorf("Parse(%q) returned an error: %v", in, err)
++		}
++	}
++}
+diff --git a/phase-8-portfolio/day-097-fix-an-open-source-issue/starter/pesa.go b/phase-8-portfolio/day-097-fix-an-open-source-issue/starter/pesa.go
+--- a/phase-8-portfolio/day-097-fix-an-open-source-issue/starter/pesa.go
++++ b/phase-8-portfolio/day-097-fix-an-open-source-issue/starter/pesa.go
+@@ -63,10 +63,12 @@ func Parse(s string) (Cents, error) {
+ 	}
+ 	var cents int64
+ 	if hasPoint {
+-		cents, err = strconv.ParseInt(frac, 10, 64)
++		// Read the part after the point as a fraction of a shilling, so ".5" is 50 cents.
++		f, err := strconv.ParseFloat("0."+frac, 64)
+ 		if err != nil {
+ 			return 0, syntaxError(in)
+ 		}
++		cents = int64(f * 100)
+ 	}
+ 
+ 	total := Cents(shillings*100 + cents)
+@@ -76,6 +78,15 @@ func Parse(s string) (Cents, error) {
+ 	return total, nil
+ }
+ 
++// MustParse is like Parse but panics if s isn't an amount.
++func MustParse(s string) Cents {
++	c, err := Parse(s)
++	if err != nil {
++		panic(err)
++	}
++	return c
++}
++
+ // ungroup checks the digits before the point and returns them without commas.
+ func ungroup(s string) (string, bool) {
+ 	if !strings.Contains(s, ",") {
