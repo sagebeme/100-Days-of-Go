@@ -30,6 +30,8 @@ Summarise(latencies)                    →  {P50: 20ms, P95: 20ms, P99: 2s}
 - **Read replicas.** Most traffic is "list trips" and "show seats", which only read. A replica is a copy of the database that follows the primary. Reads go there; writes (bookings) go to the primary. A replica can lag behind by a moment, so "show my booking" straight after booking should read the primary.
 - **The bottleneck.** You can add API servers easily. The single primary database is the box you can't just copy, so estimate it first.
 
+**Three copies, still one program.** `api-1`, `api-2` and `api-3` run the same code, and any of them can answer any request. That's one program (a **monolith**) running three times, not three services. Copies give you more capacity without changing the design. Splitting the app into different programs that call each other (**microservices**) is a separate decision with its own costs, and [Day 80](../day-080-grpc/) covers when it's worth it.
+
 **Back-of-the-envelope numbers.**
 
 - A day has 86 400 seconds. Average requests per second = daily users × requests each ÷ 86 400.
