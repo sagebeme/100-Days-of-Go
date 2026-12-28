@@ -81,6 +81,61 @@ go test -race ./phase-8-portfolio/day-097-fix-an-open-source-issue/starter
 - Add a fuzz test, `FuzzParseFormat`, checking that `Parse(Format(c)) == c` for any `c` in range. Fuzzing finds the bugs nobody thought to test.
 - Do it for real: find a `good first issue` in a Go project you use, and open a pull request. Link it in your portfolio, merged or not.
 
+## Review a fix you didn't write
+
+You've been the contributor. Now be the maintainer. When an AI writes a fix, somebody still has to decide whether it's right. Do this after your own fix is finished and committed. It takes about 30 minutes, and a free chat app is enough. With no AI at all, use the example in step 2.
+
+1. **Put the bug back, on a separate branch.** Your fix stays safe on the branch you're leaving.
+
+```bash
+git switch -c test/review-issue-42
+git restore --source=HEAD~1 -- phase-8-portfolio/day-097-fix-an-open-source-issue/starter/pesa.go
+go test ./phase-8-portfolio/day-097-fix-an-open-source-issue/starter
+```
+
+`HEAD~1` means "one commit ago". If your fix took more than one commit, find the last one before it with `git log --oneline` and use its ID instead. The tests must fail again before you go on. Then commit the restored file, so that `git diff` will show only the new fix.
+
+2. **Get a fix to review**, one of these two ways:
+
+- **From an AI.** Paste in issue #42, all of `starter/CONTRIBUTING.md` and the buggy `starter/pesa.go`, and ask: "Fix this issue. Follow CONTRIBUTING.md. Give me the code change, the test, the commit message and the pull request description." Don't mention your own fix. A chat app sees only what you paste. A tool that can open your files could find the answer in `solution/`, `maintainer_test.go` or your own test, so tell it not to look there. Put its changes into `starter/`, with its test in a new file.
+- **From the example.** [review/example-fix.patch](review/example-fix.patch) is made up for this exercise, with its mistakes put in on purpose. It isn't a real answer from an AI tool. It's the kind of fix that looks fine at first. Read it, then apply it:
+
+```bash
+git apply phase-8-portfolio/day-097-fix-an-open-source-issue/review/example-fix.patch
+```
+
+3. **Review it.** Read every line of the diff, run the checks from step 5 of the must-haves, and write down an answer to each question:
+
+- Does it fix the cause, or only the example in the issue? Try amounts nobody mentioned, with one digit and with two.
+- Is there a test that fails without the fix? Don't take its word for it: put the old `pesa.go` back for a moment and run the new test (commands below).
+- Did it change anything the issue didn't ask for?
+- Does it follow `CONTRIBUTING.md`: the public API, the commit message, the template?
+
+```bash
+git stash push -- phase-8-portfolio/day-097-fix-an-open-source-issue/starter/pesa.go   # the old code is back
+go test -v ./phase-8-portfolio/day-097-fix-an-open-source-issue/starter                # find the new test by name: does it fail?
+git stash pop                                                                          # the new fix is back
+```
+
+4. **Decide**: merge it, ask for changes, or close it. Write the comment you'd leave, politely, with an input that shows each problem.
+5. **Compare it with your fix.** Which is smaller? Which would you rather look after in a year? If the AI's is better, say why, and learn from it.
+
+If you used an AI, review the example as well. The two are good to compare.
+
+<details>
+<summary>What's wrong with the example (review it first)</summary>
+
+Every test passes, including the maintainers' tests, and it still shouldn't be merged.
+
+- **It breaks amounts that used to work.** `Parse("Ksh 1,200.29")` now gives 120028, one cent short. `.57` and `.58` lose a cent too. The fix uses a `float64`, which can't hold 0.29 exactly: `0.29 * 100` comes out just under 29, and `int64` cuts off everything after the point. The first line of the package's documentation says "without floating point" for this reason. To see it, add `{"Ksh 1,200.29", 120029}` to your own test table.
+- **Its test proves nothing.** `TestParseOneDecimal` checks only that there's no error. The old code didn't return an error either, it returned the wrong amount, so the test passes with the bug still there.
+- **It adds something nobody asked for.** `MustParse` is a new feature and a new public name. `CONTRIBUTING.md` says one fix per pull request, and an agreed issue before any new feature.
+- **The commit message is in the wrong style.** It should be `pesa: <what changed>`, in the present tense, and about one thing.
+
+A fair reply: "Thanks for looking at this. `Parse("Ksh 1,200.29")` now returns 120028, because of the float. Could you keep it in whole cents, make the test check the amount, and drop `MustParse`? That one needs its own issue."
+
+</details>
+
 ## The kata: Amount Parser
 
 Read amounts typed in every format and print them in one standard form, or `INVALID`. It's `pesa.Parse` and `pesa.Format` written from a spec, edge cases and all. Instructions are in `kata/README.md`. Judge it with:

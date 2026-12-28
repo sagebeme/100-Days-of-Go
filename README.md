@@ -54,6 +54,8 @@ Read its `README.md`, write your code in `starter/`, and run the tests.
 
 Before you start, read [How we write code in this course](reference/coding-rules.md). It's one page: ten habits, like checking every error and running `gofmt` and `go vet` before you call a day done, that you'll use from Day 1 to Day 100.
 
+Thinking of using ChatGPT, Claude or Copilot along the way? Read [Working with AI while you learn](reference/working-with-ai.md) first. You don't need any of them, and none has to cost you money.
+
 ## How each day works
 
 ```
@@ -104,6 +106,7 @@ cp .env.example .env
 - [Env variables and config](reference/env-and-config.md)
 - [OWASP Top 10 checklist for Go](reference/owasp-checklist.md)
 - [Big-O cheat sheet](reference/big-o.md)
+- [Working with AI while you learn](reference/working-with-ai.md)
 
 ## The course website
 
