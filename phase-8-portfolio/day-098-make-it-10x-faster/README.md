@@ -85,6 +85,21 @@ go test ./phase-8-portfolio/day-098-make-it-10x-faster/starter
 - Run `go test -bench . -benchmem` before and after a "clever" change that turns out to be slower, and keep it in your write-up. Showing a measured dead end is good engineering.
 - Profile a running server instead of a benchmark: import `net/http/pprof` on a separate admin port, never the public one, and fetch `/debug/pprof/profile?seconds=10`.
 
+## After you're fast: is each trick still worth it?
+
+Most speed-ups are trades. A cache spends memory and can go stale. A hand-written parser is quicker than `ParseFloat` and harder to read. The trade was good on the day you measured it. Code stays for years, and the reasons change.
+
+Helldivers 2, a game, shows what happens when nobody looks again. In 2025 it took up about 154 GB on a PC, because [files were stored several times](https://steamcommunity.com/games/553850/announcements/detail/543369627969783287) to help old hard disks. The studio kept the copies because loading might be up to 10 times slower without them. That figure was an industry one, doubled to be safe. Then they [measured their own game](https://steamcommunity.com/games/553850/announcements/detail/491583942944621372). Loading took a few seconds longer at worst, since most of it was generating the level and not reading the disk. The game went down to about 23 GB.
+
+Do the same to your own work, once the tests pass:
+
+1. List every change you made to `Summarise`.
+2. Undo **one** of them, run the benchmark into `without.txt`, and compare: `benchstat without.txt new.txt`. Put it back, and do the next.
+3. Keep a change if the numbers say it matters. If `benchstat` shows `~` (no clear difference) and the plain version is easier to read, keep the plain version.
+4. Above each trick you keep, write one comment: what it costs, what you measured, and what would make it pointless.
+
+And decide when to stop. Musa asked for 10 times, so that's the limit to meet. Making it 400 times faster is fun, but a shop owner can't tell 3 ms from 30.
+
 ## The kata: Exact Budget
 
 Count the runs of consecutive days whose totals add up to exactly `K`. The obvious double loop is O(N²); a running sum and a map make it O(N). It's LeetCode's "subarray sum equals K", and the same idea as today: replace an inner loop with a lookup. Instructions are in `kata/README.md`. Judge it with:
